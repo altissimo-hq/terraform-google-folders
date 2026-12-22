@@ -1,3 +1,33 @@
+# Altissimo - Google Cloud Folders (Terraform Module)
+
+The repo contains a terraform module for creating Google Cloud folders under one parent (an organization or a folder) and managing each folder's IAM policy.
+
+`altissimo-hq/terraform-google-folders`
+
+## Usage
+
+```hcl
+module "folders" {
+  source  = "altissimo-hq/folders/google"
+  version = "~> 1.1"
+
+  parent = "organizations/123456789"
+
+  folders = {
+    "Production" = {
+      "group:prod-admins@example.com" = ["roles/resourcemanager.folderAdmin"]
+    }
+    "Sandbox" = {} # no policy: the folder's IAM is left alone
+  }
+}
+```
+
+## Things to know
+
+* **Each folder's IAM policy is authoritative.** When a folder has at least one principal with at least one role, `google_folder_iam_policy` replaces every role on that folder with exactly those bindings.
+* **A folder with no roles is left alone.** If a folder's map is empty, or every principal in it has an empty role list, the module creates no IAM policy for it and doesn't touch its IAM (fixed in 1.1.1; before that, empty role lists set an empty policy).
+* **`deletion_protection`** defaults to `true`, so destroying a folder needs it set to `false` and applied first.
+
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
 
