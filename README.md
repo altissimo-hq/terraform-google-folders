@@ -1,8 +1,8 @@
 # Altissimo - Google Cloud Folders (Terraform Module)
 
-The repo contains a terraform module for creating Google Cloud folders under one parent (an organization or a folder) and managing each folder's IAM policy.
+A Terraform module that creates Google Cloud folders under one parent (an organization or a folder) and manages each folder's IAM policy.
 
-`altissimo-hq/terraform-google-folders`
+Published on the Terraform Registry as [`altissimo-hq/folders/google`](https://registry.terraform.io/modules/altissimo-hq/folders/google).
 
 ## Usage
 
@@ -26,6 +26,35 @@ module "folders" {
 
 * **Each folder's IAM policy is authoritative.** When a folder has at least one principal with at least one role, `google_folder_iam_policy` replaces every role on that folder with exactly those bindings.
 * **A folder with no roles is left alone.** If a folder's map is empty, or every principal in it has an empty role list, the module creates no IAM policy for it and doesn't touch its IAM (fixed in 1.1.1; before that, empty role lists set an empty policy).
+* **Removing a folder's last role empties its IAM policy.** The "left alone" rule above applies to a folder that never had roles. If a folder *had* roles and you change it to `{}` (or empty every role list), the plan destroys its `google_folder_iam_policy`, and destroying that resource sets an empty IAM policy on the folder, removing every binding, including any added outside Terraform. To stop managing the policy and keep the live bindings, remove it from state before you apply:
+
+  ```sh
+  terraform state rm 'module.<name>.google_folder_iam_policy.folders["<folder>"]'
+  ```
+
+* **The key is the folder's display name.** Renaming a key plans to destroy the folder and create a new one, which `deletion_protection` blocks. To rename a folder in place, move it in state along with the key change; the plan then shows an in-place `display_name` update:
+
+  ```hcl
+  moved {
+    from = module.folders.google_folder.folders["Old name"]
+    to   = module.folders.google_folder.folders["New name"]
+  }
+  ```
+
+  If the folder has an IAM policy, add a second `moved` block for `google_folder_iam_policy.folders` with the same keys. Without it, the old key's policy is destroyed, which empties the folder's IAM, as above.
+
+* **One level per call.** The module creates folders under a single `parent`. For subfolders, call it again with a folder from the first call as the parent:
+
+  ```hcl
+  module "subfolders" {
+    source  = "altissimo-hq/folders/google"
+    version = "~> 1.1"
+
+    parent  = module.folders.folders["Production"].name
+    folders = { "Apps" = {} }
+  }
+  ```
+
 * **`deletion_protection`** defaults to `true`, so destroying a folder needs it set to `false` and applied first.
 
 <!-- BEGIN_TF_DOCS -->
@@ -66,7 +95,7 @@ No modules.
 
 | Name | Description |
 | ---- | ----------- |
-| <a name="output_folders"></a> [folders](#output\_folders) | Folder Resources Map |
+| <a name="output_folders"></a> [folders](#output\_folders) | The google\_folder resources, keyed by folder name (use .name for folders/<id> or .folder\_id for the number) |
 <!-- END_TF_DOCS -->
 
 ## Using this module with an AI agent
